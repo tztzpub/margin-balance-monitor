@@ -47,6 +47,7 @@ function rebaseMicro(rows){
 const biasLevels=[10,15,20,25];
 const signedBiasLevels=[...biasLevels.map(n=>-n),...biasLevels];
 const financingLevels=[...DATA.slice(0,20).map(r=>[r[3],r[6]]),...DATA.map(r=>[r[0],r[4]])];
+const precedingBalance=new Map(financingLevels.slice(1).map(([date],i)=>[date,financingLevels[i]]));
 const TIMELINE=[...new Set([...financingLevels.map(r=>r[0]),...CAP.map(r=>r[0]),...JSON.parse(document.getElementById('trend-data')?.textContent||'[]').flatMap(s=>s.rows.map(r=>r[0])),...BIAS.flatMap(s=>s.rows.map(r=>r[0]))])].sort().map(d=>[d]);
 const first=TIMELINE[0][0],last=TIMELINE.at(-1)[0],stamp=d=>Date.parse(d+'T00:00:00Z'),iso=t=>new Date(t).toISOString().slice(0,10);
 const from=document.getElementById('from'),to=document.getElementById('to'),error=document.getElementById('date-error');
@@ -78,6 +79,12 @@ function show(date,inspect=true){
    const r=v.rows.findLast(row=>row[0]<=date),section=document.getElementById(v.panel.id);
    section.querySelector('.reading time').textContent=r?.[0]??'';
    section.querySelector('.reading strong').textContent=r?balance(r[1]):'—';
+   if(v.panel.level){
+    section.querySelector('.reading time').textContent=r?'截至 '+r[0]:'';
+    const prev=r&&precedingBalance.get(r[0]);
+    const change=prev?r[1]-prev[1]:null;
+    section.querySelector('.daily-change').textContent=prev?'较前一交易日（'+prev[0]+'） '+(change>0?'+':'')+balance(change)+'（'+pct(100*change/prev[1])+'）':'前一交易日余额暂无数据';
+   }
    v.svg.setAttribute('aria-label',r?(v.panel.level?`${r[0]}，融资余额${balance(r[1])}`:`${r[0]}，${r[2]}只股票，平均总市值${balance(r[1])}`):'此日期暂无数据');
    v.dot.style.display=v.line.style.display=r?'':'none';
    if(r){const x=v.x(stamp(r[0]));v.line.setAttribute('x1',x);v.line.setAttribute('x2',x);v.dot.setAttribute('cx',x);v.dot.setAttribute('cy',v.y(r[1]))}
@@ -235,7 +242,7 @@ def build(source=OUT/'financing_accounts_daily.csv',output=HTML):
     labels=[('微盘400平均总市值涨跌幅','#28658a'),('微盘股指数涨跌幅','#a85b28'),('指数相对平均市值超额','#287b70')]
     return_legend=''.join(f'<label style="--series:{color}"><input type="checkbox" checked data-return="{j}" aria-label="显示{name}"><span class="swatch"></span><span>{name}</span><b data-return-value="{j}"></b></label>' for j,(name,color) in enumerate(labels))
     returns_chart=f'''<section class="panel" id="micro-returns"><div class="panel-head"><h2>微盘股指数与平均市值 · 区间涨跌幅</h2><time class="bias-date"></time></div><p class="bias-note">区间首个共同交易日归零。超额按指数累计增长倍数除以平均市值累计增长倍数，再减一。2015-12-31 前指数采用自建微盘400，此后采用米筐 866006.RI。</p><div class="bias-legend">{return_legend}</div><div class="plot" tabindex="0" role="group" aria-label="微盘区间收益，左右键逐日查看"></div><div class="panel-bottom"><span class="period"></span><button type="button" class="reset">自动纵轴</button></div></section>'''
-    balance_chart='<section class="panel" id="financing-balance" style="--series:#28658a"><div class="panel-head"><h2><span class="swatch" aria-hidden="true"></span>沪深两市融资余额</h2><div class="reading"><time></time><strong></strong></div></div><div class="plot" tabindex="0" role="group" aria-label="融资余额，单位亿元，左右键逐日查看"></div><div class="panel-bottom"><span class="period"></span><button type="button" class="reset">自动纵轴</button></div></section>'
+    balance_chart='<section class="panel" id="financing-balance" style="--series:#28658a"><div class="panel-head"><h2><span class="swatch" aria-hidden="true"></span>沪深两市融资余额</h2><div class="reading"><time></time><strong></strong></div></div><p class="daily-change bias-note"></p><div class="plot" tabindex="0" role="group" aria-label="融资余额，单位亿元，左右键逐日查看"></div><div class="panel-bottom"><span class="period"></span><button type="button" class="reset">自动纵轴</button></div></section>'
     margin=f'<section id="margin-section">{balance_chart}{exchange_note}{charts}</section>'
     pages=[
         ('etf','ETF实时监控',etf_panel,{'etf-specs':etfs},etf_css,etf_js),
