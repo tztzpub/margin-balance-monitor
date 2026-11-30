@@ -255,6 +255,13 @@ def build(source=OUT/'financing_accounts_daily.csv',output=HTML):
     history('microcap',cap,1)
     history('margin',data,4)
     highlights['trend']=[[r[0],round(r[1],2),round(r[2],2)] for r in next(s for s in trends if s['id']=='csi1000')['rows'][-60:]]
+    for key,series in [('bias_pair',bias),('trend_pair',trends)]:
+        pair={}
+        for item in series:
+            if item['id'] in ('microcap','csi1000'):
+                pair[item['id']]=[[r[0],round(r[1] if key=='bias_pair' else 100*(r[1]/r[2]-1),5)]
+                                  for r in item['rows'][-60:]]
+        highlights[key]=pair
     closing_prices=pd.read_csv(PRICE_FILE)
     quotes=[]
     for spec in etfs[:3]:
