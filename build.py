@@ -46,16 +46,18 @@ function rebaseMicro(rows){
 }
 const biasLevels=[10,15,20,25];
 const signedBiasLevels=[...biasLevels.map(n=>-n),...biasLevels];
-const TIMELINE=[...new Set([...DATA.map(r=>r[0]),...CAP.map(r=>r[0]),...JSON.parse(document.getElementById('trend-data')?.textContent||'[]').flatMap(s=>s.rows.map(r=>r[0])),...BIAS.flatMap(s=>s.rows.map(r=>r[0]))])].sort().map(d=>[d]);
+const financingLevels=[...DATA.slice(0,20).map(r=>[r[3],r[6]]),...DATA.map(r=>[r[0],r[4]])];
+const TIMELINE=[...new Set([...financingLevels.map(r=>r[0]),...CAP.map(r=>r[0]),...JSON.parse(document.getElementById('trend-data')?.textContent||'[]').flatMap(s=>s.rows.map(r=>r[0])),...BIAS.flatMap(s=>s.rows.map(r=>r[0]))])].sort().map(d=>[d]);
 const first=TIMELINE[0][0],last=TIMELINE.at(-1)[0],stamp=d=>Date.parse(d+'T00:00:00Z'),iso=t=>new Date(t).toISOString().slice(0,10);
 const from=document.getElementById('from'),to=document.getElementById('to'),error=document.getElementById('date-error');
 let state={from:Math.max(stamp(first),stamp(last.slice(0,4)+'-01-01')),to:stamp(last),selected:last,inspect:false},views=[],drag=null,frame=null;
-const panels=[{key:1,id:'financing',color:'#28658a',range:null},{key:2,id:'lending',color:'#287b70',range:null},{id:'bias',multi:true,range:null},{id:'micro400-cap',cap:true,key:1,color:'#28658a',range:null},{id:'micro-returns',multi:true,returns:true,range:null}].filter(p=>document.getElementById(p.id));
+const panels=[{key:1,id:'financing-balance',level:true,color:'#28658a',range:null},{key:1,id:'financing',color:'#28658a',range:null},{key:2,id:'lending',color:'#287b70',range:null},{id:'bias',multi:true,range:null},{id:'micro400-cap',cap:true,key:1,color:'#28658a',range:null},{id:'micro-returns',multi:true,returns:true,range:null}].filter(p=>document.getElementById(p.id));
 function el(tag,attrs={},text){const n=document.createElementNS(NS,tag);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;return n}
 function pct(v){return (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'%'}
 function balance(v){return v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' 亿元'}
 function niceStep(span,count=5){const raw=span/count,p=10**Math.floor(Math.log10(raw)),n=raw/p;return (n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*p}
 function extent(values){let lo=Math.min(0,...values),hi=Math.max(0,...values),pad=Math.max(.35,(hi-lo)*.08);lo-=pad;hi+=pad;return [lo,hi]}
+function levelExtent(values){const lo=Math.min(...values),hi=Math.max(...values),pad=Math.max(1,(hi-lo)*.09);return [Math.max(0,lo-pad),hi+pad]}
 function show(date,inspect=true){
  state.selected=date;state.inspect=inspect;
  for(const v of views){
@@ -72,11 +74,11 @@ function show(date,inspect=true){
    });
    continue;
   }
-  if(v.panel.cap){
+  if(v.panel.cap||v.panel.level){
    const r=v.rows.findLast(row=>row[0]<=date),section=document.getElementById(v.panel.id);
    section.querySelector('.reading time').textContent=r?.[0]??'';
    section.querySelector('.reading strong').textContent=r?balance(r[1]):'—';
-   v.svg.setAttribute('aria-label',r?`${r[0]}，${r[2]}只股票，平均总市值${balance(r[1])}`:'此日期暂无数据');
+   v.svg.setAttribute('aria-label',r?(v.panel.level?`${r[0]}，融资余额${balance(r[1])}`:`${r[0]}，${r[2]}只股票，平均总市值${balance(r[1])}`):'此日期暂无数据');
    v.dot.style.display=v.line.style.display=r?'':'none';
    if(r){const x=v.x(stamp(r[0]));v.line.setAttribute('x1',x);v.line.setAttribute('x2',x);v.dot.setAttribute('cx',x);v.dot.setAttribute('cy',v.y(r[1]))}
    continue
@@ -131,12 +133,12 @@ function draw(panel,rows){const host=document.querySelector(`#${panel.id} .plot`
  const pointValue=(r,j)=>panel.returns?r[j+1]:biasMaps[j].get(r[0])?.[1];
  const active=panel.multi?series.map((s,j)=>j).filter(j=>document.querySelector(`[data-${control}="${j}"]`).checked):[];
  const values=panel.multi?active.flatMap(j=>rows.map(r=>pointValue(r,j)).filter(v=>v!==undefined)):rows.map(r=>r[panel.key]);
- let [lo,hi]=panel.range??extent(values.length?values:[0]);const start=state.from,end=state.to;const x=t=>L+(t-start)/Math.max(86400000,end-start)*P,y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
+ let [lo,hi]=panel.range??(panel.level?levelExtent(values):extent(values.length?values:[0]));const start=state.from,end=state.to;const x=t=>L+(t-start)/Math.max(86400000,end-start)*P,y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
  const svg=el('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','data-y-min':lo,'data-y-max':hi});host.appendChild(svg);
  const defs=el('defs'),clip=el('clipPath',{id:'clip-'+panel.id});clip.appendChild(el('rect',{x:L,y:T,width:P,height:H-T-B}));defs.appendChild(clip);svg.appendChild(defs);
  const step=niceStep(hi-lo),lastValue=panel.multi?NaN:rows.at(-1)[panel.key],latestY=y(lastValue),latestVisible=latestY>=T&&latestY<=H-B;
  const guides=panel.multi&&!panel.returns&&values.length?signedBiasLevels.filter(v=>v>=lo&&v<=hi):[];
- for(let v=Math.ceil(lo/step)*step;v<=hi+step*1e-7;v+=step){const cy=y(v);if(guides.some(n=>Math.abs(n-v)<1e-8))continue;svg.appendChild(el('line',{x1:L,x2:W-R,y1:cy,y2:cy,stroke:Math.abs(v)<1e-8?'#a8b1b6':'#e4e8eb','stroke-width':Math.abs(v)<1e-8?1:.7}));if((!latestVisible||Math.abs(cy-latestY)>17)&&!guides.some(n=>Math.abs(cy-y(n))<14))svg.appendChild(el('text',{x:W-R+10,y:cy+4},`${Math.abs(v)<1e-8?0 :+v.toFixed(2)}${panel.cap?'亿':'%'}`))}
+ for(let v=Math.ceil(lo/step)*step;v<=hi+step*1e-7;v+=step){const cy=y(v);if(guides.some(n=>Math.abs(n-v)<1e-8))continue;svg.appendChild(el('line',{x1:L,x2:W-R,y1:cy,y2:cy,stroke:Math.abs(v)<1e-8?'#a8b1b6':'#e4e8eb','stroke-width':Math.abs(v)<1e-8?1:.7}));if((!latestVisible||Math.abs(cy-latestY)>17)&&!guides.some(n=>Math.abs(cy-y(n))<14))svg.appendChild(el('text',{x:W-R+10,y:cy+4},`${Math.abs(v)<1e-8?0 :+v.toFixed(2)}${(panel.cap||panel.level)?'亿':'%'}`))}
  for(const guide of guides){const cy=y(guide);
   svg.appendChild(el('line',{x1:L,x2:W-R,y1:cy,y2:cy,stroke:'#c08c6a','stroke-width':.8,'stroke-dasharray':'4 4',class:'bias-threshold','data-level':guide}));
   if(Math.abs(y(5)-y(0))>=14)svg.appendChild(el('text',{x:W-R+10,y:cy+4,class:'bias-threshold-label'},`${guide<0?'−':'+'}${Math.abs(guide)}%`));
@@ -152,7 +154,7 @@ function draw(panel,rows){const host=document.querySelector(`#${panel.id} .plot`
   if(!values.length)svg.appendChild(el('text',{x:L+P/2,y:H/2,'text-anchor':'middle'},active.length?'此区间暂无可用数据':'勾选上方标的查看曲线'));
  }else g.appendChild(el('path',{d:path,stroke:panel.color,fill:'none',class:'series'}));
  const anchorTag=el('g',{class:'lookback-label',style:'display:none;pointer-events:none'}),anchorBack=el('rect',{y:0,height:16,rx:2,fill:'#f2f4f5'}),anchorText=el('text',{x:6,y:12,style:'font-size:10px;fill:#475760'});anchorTag.append(anchorBack,anchorText);svg.appendChild(anchorTag);
- if(latestVisible){const b=el('g',{class:'latest-badge'});b.appendChild(el('rect',{x:W-R+4,y:latestY-11,width:R-7,height:22,rx:2,fill:panel.color}));b.appendChild(el('text',{x:W-R/2+1,y:latestY+4,'text-anchor':'middle',style:'fill:#ffffff;font-size:10px;font-weight:650'},panel.cap?lastValue.toFixed(2)+' 亿':pct(lastValue)));svg.appendChild(b)}
+ if(latestVisible){const b=el('g',{class:'latest-badge'});b.appendChild(el('rect',{x:W-R+4,y:latestY-11,width:R-7,height:22,rx:2,fill:panel.color}));b.appendChild(el('text',{x:W-R/2+1,y:latestY+4,'text-anchor':'middle',style:'fill:#ffffff;font-size:10px;font-weight:650'},(panel.cap||panel.level)?lastValue.toFixed(2)+' 亿':pct(lastValue)));svg.appendChild(b)}
  const line=el('line',{y1:T,y2:H-B,stroke:'#8da1af','stroke-dasharray':'3 4',class:'crosshair'}),dot=el('circle',{r:3.5,fill:panel.color,stroke:'#fff','stroke-width':1.5,class:'crosshair'});g.append(line);if(panel.multi)g.append(...Object.values(dots));else g.appendChild(dot);
  const axis=el('rect',{x:W-R,y:T,width:R,height:H-T-B,fill:'transparent',class:'axis-hit',tabindex:0,role:'button','aria-label':'纵轴：拖动缩放，Shift拖动平移；双击或Home恢复自动；加减键缩放'});svg.appendChild(axis);
  const view={panel,rows,host,svg,x,y,lo,hi,W,H,L,R,T,B,line,dot,lookback,band,anchorLine,anchorTag,anchorBack,anchorText,dots};views.push(view);
@@ -163,7 +165,7 @@ function draw(panel,rows){const host=document.querySelector(`#${panel.id} .plot`
  axis.addEventListener('wheel',e=>{e.preventDefault();const span=(hi-lo)*Math.exp(Math.max(-.5,Math.min(.5,e.deltaY*.002))),mid=(lo+hi)/2;panel.range=[mid-span/2,mid+span/2];render()},{passive:false});
  axis.addEventListener('keydown',e=>{let span=hi-lo,mid=(lo+hi)/2;if(e.key==='Home')panel.range=null;else if(['+','=','-','_'].includes(e.key)){span*=e.key==='+'||e.key==='='?.8:1.25;panel.range=[mid-span/2,mid+span/2]}else if(e.key==='ArrowUp'||e.key==='ArrowDown'){const shift=span*.1*(e.key==='ArrowUp'?1:-1);panel.range=[lo+shift,hi+shift]}else return;e.preventDefault();e.stopPropagation();render();host.querySelector('.axis-hit').focus()});
 }
-function render(){const rows=TIMELINE.filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to);if(!rows.length)return;views=[];panels.forEach(p=>{const pr=p.returns?rebaseMicro(microLevels.filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to)):p.multi?rows:(p.cap?CAP:DATA).filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to);if(pr.length){draw(p,pr);document.querySelector(`#${p.id} .period`).textContent=`${pr[0][0]} — ${pr.at(-1)[0]}`}else{document.querySelector(`#${p.id} .plot`).textContent='此区间暂无数据';document.querySelector(`#${p.id} .period`).textContent='';document.querySelectorAll(`#${p.id} time`).forEach(n=>n.textContent='');document.querySelectorAll(`#${p.id} .reading strong,#${p.id} [data-return-value]`).forEach(n=>n.textContent='—');document.querySelectorAll(`#${p.id} .balance-readout b`).forEach(n=>n.textContent='—');document.querySelectorAll(`#${p.id} .balance-readout time`).forEach(n=>n.textContent='')}});show(state.selected>=rows[0][0]&&state.selected<=rows.at(-1)[0]?state.selected:rows.at(-1)[0],state.inspect);window.renderTrendChannels?.(state.from,state.to)}
+function render(){const rows=TIMELINE.filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to);if(!rows.length)return;views=[];panels.forEach(p=>{const pr=p.returns?rebaseMicro(microLevels.filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to)):p.multi?rows:(p.cap?CAP:p.level?financingLevels:DATA).filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to);if(pr.length){draw(p,pr);document.querySelector(`#${p.id} .period`).textContent=`${pr[0][0]} — ${pr.at(-1)[0]}`}else{document.querySelector(`#${p.id} .plot`).textContent='此区间暂无数据';document.querySelector(`#${p.id} .period`).textContent='';document.querySelectorAll(`#${p.id} time`).forEach(n=>n.textContent='');document.querySelectorAll(`#${p.id} .reading strong,#${p.id} [data-return-value]`).forEach(n=>n.textContent='—');document.querySelectorAll(`#${p.id} .balance-readout b`).forEach(n=>n.textContent='—');document.querySelectorAll(`#${p.id} .balance-readout time`).forEach(n=>n.textContent='')}});show(state.selected>=rows[0][0]&&state.selected<=rows.at(-1)[0]?state.selected:rows.at(-1)[0],state.inspect);window.renderTrendChannels?.(state.from,state.to)}
 function apply(a,b,preset=''){const rows=TIMELINE.filter(r=>stamp(r[0])>=a&&stamp(r[0])<=b);if(!Number.isFinite(a)||!Number.isFinite(b)||a>b||rows.length<2){error.textContent='请选择至少包含两个交易日的有效区间。';return false}error.textContent='';state.from=Math.max(stamp(first),a);state.to=Math.min(stamp(last),b);state.selected=rows.at(-1)[0];state.inspect=false;from.value=iso(state.from);to.value=iso(state.to);panels.forEach(p=>p.range=null);document.querySelectorAll('[data-range]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.range===preset)));render();return true}
 for(const input of [from,to]){input.min=first;input.max=last;input.addEventListener('change',()=>apply(stamp(from.value),stamp(to.value)))}
 document.querySelectorAll('[data-range]').forEach(button=>button.addEventListener('click',()=>{const key=button.dataset.range;let d=new Date(stamp(last));if(key==='all')d=new Date(stamp(first));else if(['2015','2017'].includes(key))d=new Date(key+'-01-01T00:00:00Z');else if(key==='ytd')d=new Date(Date.UTC(d.getUTCFullYear(),0,1));else if(key.endsWith('m'))d.setUTCMonth(d.getUTCMonth()-parseInt(key));else d.setUTCFullYear(d.getUTCFullYear()-parseInt(key));apply(+d,stamp(last),key)}));
@@ -225,11 +227,12 @@ def build(source=OUT/'financing_accounts_daily.csv',output=HTML):
     labels=[('微盘400平均总市值涨跌幅','#28658a'),('微盘股指数涨跌幅','#a85b28'),('指数相对平均市值超额','#287b70')]
     return_legend=''.join(f'<label style="--series:{color}"><input type="checkbox" checked data-return="{j}" aria-label="显示{name}"><span class="swatch"></span><span>{name}</span><b data-return-value="{j}"></b></label>' for j,(name,color) in enumerate(labels))
     returns_chart=f'''<section class="panel" id="micro-returns"><div class="panel-head"><h2>微盘股指数与平均市值 · 区间涨跌幅</h2><time class="bias-date"></time></div><p class="bias-note">区间首个共同交易日归零。超额按指数累计增长倍数除以平均市值累计增长倍数，再减一。2015-12-31 前指数采用自建微盘400，此后采用米筐 866006.RI。</p><div class="bias-legend">{return_legend}</div><div class="plot" tabindex="0" role="group" aria-label="微盘区间收益，左右键逐日查看"></div><div class="panel-bottom"><span class="period"></span><button type="button" class="reset">自动纵轴</button></div></section>'''
-    margin=f'<section id="margin-section">{exchange_note}{charts}</section>'
+    balance_chart='<section class="panel" id="financing-balance" style="--series:#28658a"><div class="panel-head"><h2><span class="swatch" aria-hidden="true"></span>沪深两市融资余额</h2><div class="reading"><time></time><strong></strong></div></div><div class="plot" tabindex="0" role="group" aria-label="融资余额，单位亿元，左右键逐日查看"></div><div class="panel-bottom"><span class="period"></span><button type="button" class="reset">自动纵轴</button></div></section>'
+    margin=f'<section id="margin-section">{balance_chart}{exchange_note}{charts}</section>'
     pages=[
         ('etf','ETF实时监控',etf_panel,{'etf-specs':etfs},etf_css,etf_js),
         ('bias','市场乖离率',bias_chart,{'bias-data':bias},'',JS),
-        ('microcap','微盘400市值',cap_chart+returns_chart,{'cap-data':cap,'micro-levels':micro_levels},'',JS),
+        ('microcap','微盘趋势',cap_chart+returns_chart,{'cap-data':cap,'micro-levels':micro_levels},'',JS),
         ('trend','趋势轨道',trend_section,{'trend-data':trends},trend_css,JS+'\n'+trend_js),
         ('margin','融资融券',margin,{'series-data':data},'',JS),
     ]
@@ -238,6 +241,9 @@ def build(source=OUT/'financing_accounts_daily.csv',output=HTML):
     def history(key, rows, column):
         highlights[key]=[[r[0],round(r[column],4)] for r in rows[-60:]]
     history('bias',next(s for s in bias if s['id']=='csi1000')['rows'],1)
+    recent=micro_levels[-60:]
+    base_cap,base_index=recent[0][1:]
+    highlights['micro_excess']=[[d,round(100*((index/base_index)/(value/base_cap)-1),5)] for d,value,index in recent]
     history('microcap',cap,1)
     history('margin',data,4)
     highlights['trend']=[[r[0],round(r[1],2),round(r[2],2)] for r in next(s for s in trends if s['id']=='csi1000')['rows'][-60:]]

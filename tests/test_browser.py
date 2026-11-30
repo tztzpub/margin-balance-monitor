@@ -10,7 +10,7 @@ def test_panel_interactions(tmp_path):
      page.screenshot(path=str(tmp_path/'margin-panel-desktop.png'),full_page=True)
      print('initial',page.locator('.reading').all_text_contents(),page.locator('.period').all_text_contents())
      for label in ['1m','3m','6m','ytd','1y','3y','5y','all','2017']:
-      page.locator(f'[data-range="{label}"]').click();assert page.locator('.series').count()==2
+      page.locator(f'[data-range="{label}"]').click();assert page.locator('.series').count()==3
       assert page.locator(f'[data-range="{label}"]').get_attribute('aria-pressed')=='true'
      page.locator('[data-range="ytd"]').click();page.screenshot(path=str(tmp_path/'margin-panel-ytd.png'),full_page=True)
      assert page.locator('#from').input_value()=='2026-01-01'
