@@ -12,14 +12,14 @@ ROOT=Path(__file__).resolve().parent
 PRICE_FILE=ROOT/'data/market_closes.csv'
 # Exact source identifiers; ETF series use unadjusted exchange prices.
 SERIES=[
-    dict(id='all',name='中证全指',code='000985',secid='1.000985',color='#233c51',default=False),
-    dict(id='star',name='科创50ETF华夏',code='588000',secid='1.588000',color='#a34c66'),
-    dict(id='chinext',name='创业板ETF易方达',code='159915',secid='0.159915',color='#9a6b00',default=False),
-    dict(id='csi300',name='沪深300',code='000300',secid='1.000300',color='#367b9f',default=False),
-    dict(id='csi500',name='中证500',code='000905',secid='1.000905',color='#287b70',default=False),
-    dict(id='csi1000',name='中证1000',code='000852',secid='1.000852',color='#765a9b'),
-    dict(id='csi2000',name='中证2000',code='932000',secid='2.932000',color='#c16c3a'),
-    dict(id='microcap',name='微盘股指数',code='866006.RI',color='#717b36'),
+    dict(id='all',name='中证全指',code='000985',secid='1.000985',color='#e1e1e1',default=False),
+    dict(id='star',name='科创50ETF华夏',code='588000',secid='1.588000',color='#eb8899'),
+    dict(id='chinext',name='创业板ETF易方达',code='159915',secid='0.159915',color='#ecc26f',default=False),
+    dict(id='csi300',name='沪深300',code='000300',secid='1.000300',color='#88bdf5',default=False),
+    dict(id='csi500',name='中证500',code='000905',secid='1.000905',color='#71cebd',default=False),
+    dict(id='csi1000',name='中证1000',code='000852',secid='1.000852',color='#bd9fe6'),
+    dict(id='csi2000',name='中证2000',code='932000',secid='2.932000',color='#eba576'),
+    dict(id='microcap',name='微盘股指数',code='866006.RI',color='#c5d67d'),
     dict(id='etf159919',name='沪深300ETF嘉实',code='159919',secid='0.159919',color='#537eaa',default=False),
     dict(id='etf510500',name='中证500ETF南方',code='510500',secid='1.510500',color='#549a86',default=False),
     dict(id='etf510300',name='沪深300ETF华泰柏瑞',code='510300',secid='1.510300',color='#5370aa',default=False),

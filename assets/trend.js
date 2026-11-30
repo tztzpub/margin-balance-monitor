@@ -22,13 +22,13 @@
   const x=i=>L+i/(rows.length-1)*(W-L-R),y=z=>T+(hi-z)/(hi-lo)*(H-T-B);
   const svg=el('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':s.name+'指数与动态中轨及上下轨'});host.append(svg);
   const step=niceStep(hi-lo,4);
-  for(let z=Math.ceil(lo/step)*step;z<hi;z+=step){svg.append(el('line',{x1:L,x2:W-R,y1:y(z),y2:y(z),stroke:'#dce3e8','stroke-width':.6}),el('text',{x:L-7,y:y(z)+4,'text-anchor':'end'},Math.round(z).toLocaleString('en-US')))}
+  for(let z=Math.ceil(lo/step)*step;z<hi;z+=step){svg.append(el('line',{x1:L,x2:W-R,y1:y(z),y2:y(z),stroke:'#3c4245','stroke-width':.6}),el('text',{x:L-7,y:y(z)+4,'text-anchor':'end'},Math.round(z).toLocaleString('en-US')))}
   const path=values=>values.map((z,i)=>(i?'L':'M')+x(i).toFixed(2)+','+y(z).toFixed(2)).join('');
   const band=path(highs)+lows.map((_,k)=>{const i=lows.length-1-k;return 'L'+x(i).toFixed(2)+','+y(lows[i]).toFixed(2)}).join('')+'Z';svg.append(el('path',{d:band,fill:'#829568','fill-opacity':.12}));
-  for(const [values,color,dash,width] of [[highs,'#869671','',1],[lows,'#869671','',1],[rows.map(r=>r[2]),'#617b45','6 4',1.6],[rows.map(r=>r[1]),'#28658a','',1.8]])svg.append(el('path',{d:path(values),fill:'none',stroke:color,'stroke-width':width,'stroke-dasharray':dash}));
+  for(const [values,color,dash,width] of [[highs,'#998c70','',1],[lows,'#998c70','',1],[rows.map(r=>r[2]),'#efbd70','6 4',1.6],[rows.map(r=>r[1]),'#79bff4','',1.8]])svg.append(el('path',{d:path(values),fill:'none',stroke:color,'stroke-width':width,'stroke-dasharray':dash}));
   const n=W<450?3:4;
   for(let k=0;k<=n;k++){const i=Math.round(k/n*(rows.length-1));svg.append(el('text',{x:x(i),y:H-8,'text-anchor':k===0?'start':k===n?'end':'middle'},rows.length<=65?rows[i][0].slice(5):rows[i][0].slice(0,7)))}
-  const line=el('line',{x1:0,x2:0,y1:T,y2:H-B,stroke:'#9aa7ad','stroke-dasharray':'2 3'}),dot=el('circle',{r:3,fill:'#28658a',stroke:'#fff','stroke-width':1});svg.append(line,dot);
+  const line=el('line',{x1:0,x2:0,y1:T,y2:H-B,stroke:'#9aa7ad','stroke-dasharray':'2 3'}),dot=el('circle',{r:3,fill:'#79bff4',stroke:'#fff','stroke-width':1});svg.append(line,dot);
   v.pick=i=>{
    i=Math.max(0,Math.min(rows.length-1,i));v.selected=rows[i][0];v.index=i;const r=rows[i];line.setAttribute('x1',x(i));line.setAttribute('x2',x(i));dot.setAttribute('cx',x(i));dot.setAttribute('cy',y(r[1]));
    const detail=card.querySelector('.trend-detail');detail.replaceChildren();const strong=document.createElement('strong');strong.textContent=r[0]+'　';detail.append(strong,document.createTextNode(`收盘 ${number(r[1])} · 中轨 ${number(r[2])} · 下轨 ${number(r[2]*.9)} · 上轨 ${number(r[2]*1.1)} · 相对中轨 ${percent(r[1]/r[2]-1)}`));
