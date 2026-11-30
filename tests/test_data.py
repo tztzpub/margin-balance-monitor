@@ -214,8 +214,9 @@ def test_workstation_dispatch_supplies_official_data_without_shell_interpolation
  monkeypatch.setattr(launch_refresh.subprocess,'run',run)
  launch_refresh.main()
  assert calls[0][0][0]=='ssh'
- assert calls[1][0][:3]==['gh','workflow','run']
- payload=json.loads(json.loads(calls[1][1]['input'])['microcap'])
+ assert calls[1][0][1:]==['refresh.py']
+ assert calls[2][0][1:]==['build.py']
+ payload=json.loads(calls[1][1]['env']['MICROCAP_JSON'])
  assert payload['code']=='866006.RI'
  assert payload['rows']==[['2026-11-10',15207.1622]]
  assert all(c[1]['check'] for c in calls)

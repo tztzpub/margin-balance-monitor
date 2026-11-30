@@ -26,7 +26,7 @@ def validate(frame,previous=None):
 def fetch(session):
     records=[];page=1;expected=None
     while True:
-        response=session.get(URL,params=dict(reportName='RPTA_WEB_MARGIN_DAILYTRADE',columns='ALL',pageSize=500,pageNumber=page,sortColumns='STATISTICS_DATE',sortTypes=-1),timeout=(10,40))
+        response=session.get(URL,params=dict(reportName='RPTA_WEB_MARGIN_DAILYTRADE',columns=','.join(['STATISTICS_DATE',*FIELDS]),pageSize=250,pageNumber=page,sortColumns='STATISTICS_DATE',sortTypes=-1),timeout=(10,40))
         response.raise_for_status();payload=response.json()
         if not payload.get('success') or not payload.get('result'):raise ValueError(f'Eastmoney API rejected page {page}: {payload}')
         result=payload['result']
