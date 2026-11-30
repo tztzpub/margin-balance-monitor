@@ -199,3 +199,33 @@ def test_trend_channels_share_range_and_support_keyboard():
         page.locator('.trend-method summary').click();assert page.locator('.trend-method p').is_visible()
         assert not errors,errors
         browser.close()
+
+def test_micro_returns_rebase_and_toggle():
+    root=Path(__file__).resolve().parents[1]
+    with sync_playwright() as w:
+        browser=w.chromium.launch()
+        for width in (1440,360,320):
+            page=browser.new_page(viewport={'width':width,'height':850},has_touch=True)
+            page.goto((root/'index.html').as_uri(),wait_until='domcontentloaded')
+            chart=page.locator('#micro-returns')
+            for preset in ('ytd','1m','all'):
+                page.locator(f'[data-range="{preset}"]').click()
+                plot=chart.locator('.plot')
+                plot.focus()
+                page.keyboard.press('Home')
+                assert chart.locator('[data-return-value]').all_text_contents()==['0.00%']*3
+                page.keyboard.press('End')
+                a,b=chart.locator('.period').inner_text().split(' — ')
+                expected=page.evaluate("""([a,b])=>{
+                  const levels=JSON.parse(document.querySelector('#micro-levels').textContent);
+                  const first=levels.find(r=>r[0]===a),last=levels.find(r=>r[0]===b);
+                  const i=last[2]/first[2],c=last[1]/first[1];
+                  return [c-1,i-1,i/c-1].map(v=>pct(100*v))
+                }""",[a,b])
+                assert chart.locator('[data-return-value]').all_text_contents()==expected
+            chart.locator('label').nth(1).click()
+            assert chart.locator('.return-series').count()==2
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            chart.screenshot(path=f'/tmp/micro-comparison-{width}.png')
+            page.close()
+        browser.close()

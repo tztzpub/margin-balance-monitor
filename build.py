@@ -35,13 +35,22 @@ JS=r'''
 const DATA=JSON.parse(document.getElementById('series-data').textContent),NS='http://www.w3.org/2000/svg';
 const BIAS=JSON.parse(document.getElementById('bias-data').textContent),biasMaps=BIAS.map(s=>new Map(s.rows.map(r=>[r[0],r])));
 const CAP=JSON.parse(document.getElementById('cap-data').textContent);
+const microLevels=JSON.parse(document.getElementById('micro-levels').textContent);
+const returnSeries=[{id:'cap',color:'#28658a'},{id:'index',color:'#a85b28'},{id:'excess',color:'#287b70'}];
+function rebaseMicro(rows){
+ const base=rows[0];
+ return rows.map(([date,cap,index])=>{
+  const c=cap/base[1],i=index/base[2];
+  return [date,100*(c-1),100*(i-1),100*(i/c-1)];
+ });
+}
 const biasLevels=[10,15,20,25];
 const signedBiasLevels=[...biasLevels.map(n=>-n),...biasLevels];
 const TIMELINE=[...new Set([...DATA.map(r=>r[0]),...CAP.map(r=>r[0]),...BIAS.flatMap(s=>s.rows.map(r=>r[0]))])].filter(d=>d>=DATA[0][0]).sort().map(d=>[d]);
 const first=TIMELINE[0][0],last=TIMELINE.at(-1)[0],stamp=d=>Date.parse(d+'T00:00:00Z'),iso=t=>new Date(t).toISOString().slice(0,10);
 const from=document.getElementById('from'),to=document.getElementById('to'),error=document.getElementById('date-error');
 let state={from:Math.max(stamp(first),stamp(last.slice(0,4)+'-01-01')),to:stamp(last),selected:last,inspect:false},views=[],drag=null,frame=null;
-const panels=[{key:1,id:'financing',color:'#367b9f',range:null},{key:2,id:'lending',color:'#287b70',range:null},{id:'bias',multi:true,range:null},{id:'micro400-cap',cap:true,key:1,color:'#28658a',range:null}];
+const panels=[{key:1,id:'financing',color:'#367b9f',range:null},{key:2,id:'lending',color:'#287b70',range:null},{id:'bias',multi:true,range:null},{id:'micro400-cap',cap:true,key:1,color:'#28658a',range:null},{id:'micro-returns',multi:true,returns:true,range:null}];
 function el(tag,attrs={},text){const n=document.createElementNS(NS,tag);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;return n}
 function pct(v){return (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'%'}
 function balance(v){return v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' 亿元'}
@@ -50,6 +59,19 @@ function extent(values){let lo=Math.min(0,...values),hi=Math.max(0,...values),pa
 function show(date,inspect=true){
  state.selected=date;state.inspect=inspect;
  for(const v of views){
+  if(v.panel.returns){
+   const r=v.rows.findLast(row=>row[0]<=date),section=document.getElementById(v.panel.id);
+   section.querySelector('time').textContent=r?.[0]??'';
+   const x=r?v.x(stamp(r[0])):0;
+   v.line.style.display=r?'':'none';v.line.setAttribute('x1',x);v.line.setAttribute('x2',x);
+   returnSeries.forEach((s,j)=>{
+    section.querySelector(`[data-return-value="${j}"]`).textContent=r?pct(r[j+1]):'—';
+    const dot=v.dots[j];if(!dot)return;
+    const cy=r?v.y(r[j+1]):-1;dot.style.display=r&&cy>=v.T&&cy<=v.H-v.B?'':'none';
+    dot.setAttribute('cx',x);dot.setAttribute('cy',cy);
+   });
+   continue;
+  }
   if(v.panel.cap){
    const r=v.rows.findLast(row=>row[0]<=date),section=document.getElementById(v.panel.id);
    section.querySelector('.reading time').textContent=r?.[0]??'';
@@ -105,13 +127,15 @@ function xTicks(rows,width){const start=state.from,end=state.to,days=(end-start)
  else{const count=Math.max(2,Math.floor(width/90));for(let i=0;i<count;i++){const r=rows[Math.round(i*(rows.length-1)/(count-1))];result.push([stamp(r[0]),r[0].slice(5)])}}
  const stride=Math.max(1,Math.ceil(result.length*62/width));return result.map((r,i)=>[...r,i%stride===0]);}
 function draw(panel,rows){const host=document.querySelector(`#${panel.id} .plot`),W=host.clientWidth,H=host.clientHeight,L=26,R=W<500?64:78,T=17,B=29,P=W-L-R;host.replaceChildren();
- const active=panel.multi?BIAS.map((s,j)=>j).filter(j=>document.querySelector(`[data-bias="${j}"]`).checked):[];
- const values=panel.multi?active.flatMap(j=>rows.map(r=>biasMaps[j].get(r[0])?.[1]).filter(v=>v!==undefined)):rows.map(r=>r[panel.key]);
+ const series=panel.returns?returnSeries:BIAS, control=panel.returns?'return':'bias';
+ const pointValue=(r,j)=>panel.returns?r[j+1]:biasMaps[j].get(r[0])?.[1];
+ const active=panel.multi?series.map((s,j)=>j).filter(j=>document.querySelector(`[data-${control}="${j}"]`).checked):[];
+ const values=panel.multi?active.flatMap(j=>rows.map(r=>pointValue(r,j)).filter(v=>v!==undefined)):rows.map(r=>r[panel.key]);
  let [lo,hi]=panel.range??extent(values.length?values:[0]);const start=state.from,end=state.to;const x=t=>L+(t-start)/Math.max(86400000,end-start)*P,y=v=>T+(hi-v)/(hi-lo)*(H-T-B);
  const svg=el('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','data-y-min':lo,'data-y-max':hi});host.appendChild(svg);
  const defs=el('defs'),clip=el('clipPath',{id:'clip-'+panel.id});clip.appendChild(el('rect',{x:L,y:T,width:P,height:H-T-B}));defs.appendChild(clip);svg.appendChild(defs);
  const step=niceStep(hi-lo),lastValue=panel.multi?NaN:rows.at(-1)[panel.key],latestY=y(lastValue),latestVisible=latestY>=T&&latestY<=H-B;
- const guides=panel.multi&&values.length?signedBiasLevels.filter(v=>v>=lo&&v<=hi):[];
+ const guides=panel.multi&&!panel.returns&&values.length?signedBiasLevels.filter(v=>v>=lo&&v<=hi):[];
  for(let v=Math.ceil(lo/step)*step;v<=hi+step*1e-7;v+=step){const cy=y(v);if(guides.some(n=>Math.abs(n-v)<1e-8))continue;svg.appendChild(el('line',{x1:L,x2:W-R,y1:cy,y2:cy,stroke:Math.abs(v)<1e-8?'#b8c5ce':'#e8edf1','stroke-width':Math.abs(v)<1e-8?1:.7}));if((!latestVisible||Math.abs(cy-latestY)>17)&&!guides.some(n=>Math.abs(cy-y(n))<14))svg.appendChild(el('text',{x:W-R+10,y:cy+4},`${Math.abs(v)<1e-8?0 :+v.toFixed(2)}${panel.cap?'亿':'%'}`))}
  for(const guide of guides){const cy=y(guide);
   svg.appendChild(el('line',{x1:L,x2:W-R,y1:cy,y2:cy,stroke:'#c08c6a','stroke-width':.8,'stroke-dasharray':'4 4',class:'bias-threshold','data-level':guide}));
@@ -122,8 +146,8 @@ function draw(panel,rows){const host=document.querySelector(`#${panel.id} .plot`
  const lookback=el('g',{class:'lookback',style:'display:none;pointer-events:none'}),band=el('rect',{y:T,height:H-T-B,fill:panel.color,opacity:.055,class:'lookback-band'}),anchorLine=el('line',{y1:T,y2:H-B,stroke:panel.color,'stroke-opacity':.5,'stroke-dasharray':'2 4',class:'lookback-line'});lookback.append(band,anchorLine);g.appendChild(lookback);
  const dots={};
  if(panel.multi){
-  for(const j of active){let started=false;const commands=[];for(const r of rows){const value=biasMaps[j].get(r[0]);if(!value){started=false;continue}commands.push((started?'L':'M')+x(stamp(r[0])).toFixed(2)+','+y(value[1]).toFixed(2));started=true}
-   if(commands.length){g.appendChild(el('path',{d:commands.join(' '),stroke:BIAS[j].color,fill:'none',class:'bias-series','stroke-width':1.7,'stroke-linejoin':'round','data-series':BIAS[j].id}));dots[j]=el('circle',{r:3,fill:BIAS[j].color,stroke:'#fff','stroke-width':1,class:'crosshair'});}
+  for(const j of active){let started=false;const commands=[];for(const r of rows){const value=pointValue(r,j);if(value===undefined){started=false;continue}commands.push((started?'L':'M')+x(stamp(r[0])).toFixed(2)+','+y(value).toFixed(2));started=true}
+   if(commands.length){g.appendChild(el('path',{d:commands.join(' '),stroke:series[j].color,fill:'none',class:panel.returns?'return-series':'bias-series','stroke-width':1.7,'stroke-linejoin':'round','data-series':series[j].id}));dots[j]=el('circle',{r:3,fill:series[j].color,stroke:'#fff','stroke-width':1,class:'crosshair'});}
   }
   if(!values.length)svg.appendChild(el('text',{x:L+P/2,y:H/2,'text-anchor':'middle'},active.length?'此区间暂无可用数据':'勾选上方标的查看曲线'));
  }else g.appendChild(el('path',{d:path,stroke:panel.color,fill:'none',class:'series'}));
@@ -139,13 +163,14 @@ function draw(panel,rows){const host=document.querySelector(`#${panel.id} .plot`
  axis.addEventListener('wheel',e=>{e.preventDefault();const span=(hi-lo)*Math.exp(Math.max(-.5,Math.min(.5,e.deltaY*.002))),mid=(lo+hi)/2;panel.range=[mid-span/2,mid+span/2];render()},{passive:false});
  axis.addEventListener('keydown',e=>{let span=hi-lo,mid=(lo+hi)/2;if(e.key==='Home')panel.range=null;else if(['+','=','-','_'].includes(e.key)){span*=e.key==='+'||e.key==='='?.8:1.25;panel.range=[mid-span/2,mid+span/2]}else if(e.key==='ArrowUp'||e.key==='ArrowDown'){const shift=span*.1*(e.key==='ArrowUp'?1:-1);panel.range=[lo+shift,hi+shift]}else return;e.preventDefault();e.stopPropagation();render();host.querySelector('.axis-hit').focus()});
 }
-function render(){const rows=TIMELINE.filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to);if(!rows.length)return;views=[];panels.forEach(p=>{const pr=p.multi?rows:(p.cap?CAP:DATA).filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to);if(pr.length){draw(p,pr);document.querySelector(`#${p.id} .period`).textContent=`${pr[0][0]} — ${pr.at(-1)[0]}`}else{document.querySelector(`#${p.id} .plot`).textContent='此区间暂无数据';document.querySelector(`#${p.id} .period`).textContent='';document.querySelector(`#${p.id} .reading time`).textContent='';document.querySelector(`#${p.id} .reading strong`).textContent='—';document.querySelectorAll(`#${p.id} .balance-readout b`).forEach(n=>n.textContent='—');document.querySelectorAll(`#${p.id} .balance-readout time`).forEach(n=>n.textContent='')}});show(state.selected>=rows[0][0]&&state.selected<=rows.at(-1)[0]?state.selected:rows.at(-1)[0],state.inspect);window.renderTrendChannels?.(state.from,state.to)}
+function render(){const rows=TIMELINE.filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to);if(!rows.length)return;views=[];panels.forEach(p=>{const pr=p.returns?rebaseMicro(microLevels.filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to)):p.multi?rows:(p.cap?CAP:DATA).filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to);if(pr.length){draw(p,pr);document.querySelector(`#${p.id} .period`).textContent=`${pr[0][0]} — ${pr.at(-1)[0]}`}else{document.querySelector(`#${p.id} .plot`).textContent='此区间暂无数据';document.querySelector(`#${p.id} .period`).textContent='';document.querySelectorAll(`#${p.id} time`).forEach(n=>n.textContent='');document.querySelectorAll(`#${p.id} .reading strong,#${p.id} [data-return-value]`).forEach(n=>n.textContent='—');document.querySelectorAll(`#${p.id} .balance-readout b`).forEach(n=>n.textContent='—');document.querySelectorAll(`#${p.id} .balance-readout time`).forEach(n=>n.textContent='')}});show(state.selected>=rows[0][0]&&state.selected<=rows.at(-1)[0]?state.selected:rows.at(-1)[0],state.inspect);window.renderTrendChannels?.(state.from,state.to)}
 function apply(a,b,preset=''){const rows=TIMELINE.filter(r=>stamp(r[0])>=a&&stamp(r[0])<=b);if(!Number.isFinite(a)||!Number.isFinite(b)||a>b||rows.length<2){error.textContent='请选择至少包含两个交易日的有效区间。';return false}error.textContent='';state.from=Math.max(stamp(first),a);state.to=Math.min(stamp(last),b);state.selected=rows.at(-1)[0];state.inspect=false;from.value=iso(state.from);to.value=iso(state.to);panels.forEach(p=>p.range=null);document.querySelectorAll('[data-range]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.range===preset)));render();return true}
 for(const input of [from,to]){input.min=first;input.max=last;input.addEventListener('change',()=>apply(stamp(from.value),stamp(to.value)))}
 document.querySelectorAll('[data-range]').forEach(button=>button.addEventListener('click',()=>{const key=button.dataset.range;let d=new Date(stamp(last));if(key==='all')d=new Date(stamp(first));else if(['2015','2017'].includes(key))d=new Date(key+'-01-01T00:00:00Z');else if(key==='ytd')d=new Date(Date.UTC(d.getUTCFullYear(),0,1));else if(key.endsWith('m'))d.setUTCMonth(d.getUTCMonth()-parseInt(key));else d.setUTCFullYear(d.getUTCFullYear()-parseInt(key));apply(+d,stamp(last),key)}));
-for(const p of panels){document.querySelector(`#${p.id} .reset`).addEventListener('click',()=>{p.range=null;render()});document.querySelector(`#${p.id} .plot`).addEventListener('keydown',e=>{const rows=TIMELINE.filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to);let i=rows.findIndex(r=>r[0]===state.selected);if(e.key==='ArrowLeft')i--;else if(e.key==='ArrowRight')i++;else if(e.key==='Home')i=0;else if(e.key==='End')i=rows.length-1;else return;e.preventDefault();show(rows[Math.max(0,Math.min(rows.length-1,i))][0])})}
+for(const p of panels){document.querySelector(`#${p.id} .reset`).addEventListener('click',()=>{p.range=null;render()});document.querySelector(`#${p.id} .plot`).addEventListener('keydown',e=>{const rows=(p.returns?microLevels:TIMELINE).filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to);let i=rows.findIndex(r=>r[0]===state.selected);if(e.key==='ArrowLeft')i--;else if(e.key==='ArrowRight')i++;else if(e.key==='Home')i=0;else if(e.key==='End')i=rows.length-1;else return;e.preventDefault();show(rows[Math.max(0,Math.min(rows.length-1,i))][0])})}
 window.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;e.preventDefault();const d=drag,delta=e.clientY-d.startY,mid=(d.lo+d.hi)/2;if(d.pan){const shift=delta/d.height*(d.hi-d.lo);d.panel.range=[d.lo+shift,d.hi+shift]}else{const span=Math.max(.1,Math.min(5000,(d.hi-d.lo)*Math.exp(delta*.008)));d.panel.range=[mid-span/2,mid+span/2]}if(!frame)frame=requestAnimationFrame(()=>{frame=null;render()})},{passive:false});
 for(const event of ['pointerup','pointercancel'])window.addEventListener(event,e=>{if(drag?.id===e.pointerId){const host=document.querySelector(`#${drag.panel.id} .plot`);if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId);drag=null}});
+document.querySelectorAll('[data-return]').forEach(input=>input.addEventListener('change',()=>{panels.find(p=>p.returns).range=null;render()}));
 document.querySelectorAll('[data-bias]').forEach(input=>input.addEventListener('change',()=>{panels.find(p=>p.multi).range=null;render()}));
 let resize;new ResizeObserver(()=>{clearTimeout(resize);resize=setTimeout(render,60)}).observe(document.querySelector('main'));
 if(location.hash==='#micro400-cap')apply(stamp('2015-01-01'),state.to,'2015');else apply(state.from,state.to,'ytd');
@@ -188,8 +213,20 @@ def build(source=OUT/'financing_accounts_daily.csv',output=HTML):
     trend_section='<section class="chart-group" id="trend-section"><h2 class="group-heading">趋势轨道跟踪</h2><div class="trend-legend"><span><i style="--c:#28658a"></i>指数收盘</span><span><i style="--c:#617b45"></i>动态中轨（虚线）</span><span><i style="--c:#869671"></i>上下轨 ±10%</span></div><div class="trend-grid">'+trend_cards+'</div><details class="trend-method"><summary>计算口径</summary><p>每日使用截至当日收盘的最近500个交易日，对数价格做L1分段趋势拟合（λ＝200），仅记录当日端点，历史端点不随未来价格重画。下轨＝中轨×90%，上轨＝中轨×110%。首次收盘跌破下轨开始一轮，首次收盘回到动态中轨结束；期间反复跌破不重复计数。回到动态中轨可能来自价格反弹或中轨下移。各指数按自身最后已发布的完整交易日更新；未发布的收盘不填充。区间选择仅改变展示，不改变计算窗口。</p></details></section>'
     cap=pd.read_csv(OUT/'micro400_mean_cap.csv')[['date','mean_cap_100m_cny','members']].values.tolist()
     cap_chart='<section class="panel" id="micro400-cap" style="--series:#28658a"><div class="panel-head"><h2>微盘400平均总市值</h2><div class="reading"><time></time><strong></strong></div></div><p class="bias-note">每周首个交易日按前收盘总市值选取最小400只，逐日计算成分股收盘总市值的算术平均。单位为亿元。</p><div class="plot" tabindex="0" role="group" aria-label="微盘400平均总市值，左右键逐日查看"></div><div class="panel-bottom"><span class="period"></span><button type="button" class="reset">自动纵轴 ↺</button></div></section>'
-    charts=f'<nav class="section-nav" aria-label="图表分区"><a href="#etf-monitor">ETF实时监控</a><a href="#market-section">市场乖离率</a><a href="#micro400-cap">微盘400市值</a><a href="#trend-section">趋势轨道</a><a href="#margin-section">融资融券</a></nav>{etf_panel}{toolbar}<section class="chart-group" id="market-section">{bias_chart}{cap_chart}</section>{trend_section}<section class="chart-group" id="margin-section" aria-labelledby="margin-heading"><h2 class="group-heading" id="margin-heading">融资融券</h2>{exchange_note}{charts}</section>'
-    html=f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>融资融券与市场乖离率</title><style>{shared}\n{CSS}\n{etf_css}\n{trend_css}</style></head><body><main><header><h1>融资融券与市场乖离率</h1><p><span>余额变化率 · 20个交易日／乖离率 · 60个交易日 · %</span><span>行情截至 {market_latest} · 融资融券截至 {balance_latest}</span></p></header>{charts}<footer class="footer-note"><span>余额：东方财富 Choice · 行情：腾讯／中证指数／米筐 · 最近核查 {checked}（北京）<br>变化率＝当日余额 ÷ 20个交易日前余额 − 1</span><span>悬停或轻触查看 · 左右键逐日查看 · 拖动右侧纵轴缩放</span></footer></main><script type="application/json" id="series-data">{json.dumps(data,separators=(',',':'),allow_nan=False)}</script><script type="application/json" id="bias-data">{json.dumps(bias,separators=(",",":"),ensure_ascii=False,allow_nan=False)}</script><script type="application/json" id="cap-data">{json.dumps(cap,separators=(",",":"),allow_nan=False)}</script><script>{JS}</script><script type="application/json" id="etf-specs">{json.dumps(etfs,ensure_ascii=False)}</script><script>{etf_js}</script><script type="application/json" id="trend-data">{json.dumps(trends,separators=(",",":"),ensure_ascii=False,allow_nan=False)}</script><script>{trend_js}</script></body></html>'''
+    prices=pd.read_csv(PRICE_FILE).query("id=='microcap'").set_index('date').close.sort_index()
+    early=pd.read_csv(OUT/'micro400_bias_reference.csv').set_index('date').close
+    anchor=prices.index[0]
+    prices=pd.concat([early[early.index<anchor]*prices.iloc[0]/early.loc[anchor],prices])
+    caps=pd.Series({d:v for d,v,_ in cap},name='cap')
+    levels=pd.concat([caps,prices.rename('index')],axis=1,join='inner').sort_index().dropna()
+    if levels.empty or (levels<=0).any().any() or not levels.index.is_unique:
+        raise ValueError('Invalid common microcap history')
+    micro_levels=levels.reset_index().values.tolist()
+    labels=[('微盘400平均总市值涨跌幅','#28658a'),('微盘股指数涨跌幅','#a85b28'),('指数相对平均市值超额','#287b70')]
+    return_legend=''.join(f'<label style="--series:{color}"><input type="checkbox" checked data-return="{j}" aria-label="显示{name}"><span class="swatch"></span><span>{name}</span><b data-return-value="{j}"></b></label>' for j,(name,color) in enumerate(labels))
+    returns_chart=f'''<section class="panel" id="micro-returns"><div class="panel-head"><h2>微盘股指数与平均市值 · 区间涨跌幅</h2><time class="bias-date"></time></div><p class="bias-note">区间首个共同交易日归零。超额按指数累计增长倍数除以平均市值累计增长倍数，再减一。2015-12-31 前指数采用自建微盘400，此后采用米筐 866006.RI。</p><div class="bias-legend">{return_legend}</div><div class="plot" tabindex="0" role="group" aria-label="微盘区间收益，左右键逐日查看"></div><div class="panel-bottom"><span class="period"></span><button type="button" class="reset">自动纵轴 ↺</button></div></section>'''
+    charts=f'<nav class="section-nav" aria-label="图表分区"><a href="#etf-monitor">ETF实时监控</a><a href="#market-section">市场乖离率</a><a href="#micro400-cap">微盘400市值</a><a href="#trend-section">趋势轨道</a><a href="#margin-section">融资融券</a></nav>{etf_panel}{toolbar}<section class="chart-group" id="market-section">{bias_chart}{cap_chart}{returns_chart}</section>{trend_section}<section class="chart-group" id="margin-section" aria-labelledby="margin-heading"><h2 class="group-heading" id="margin-heading">融资融券</h2>{exchange_note}{charts}</section>'
+    html=f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>融资融券与市场乖离率</title><style>{shared}\n{CSS}\n{etf_css}\n{trend_css}</style></head><body><main><header><h1>融资融券与市场乖离率</h1><p><span>余额变化率 · 20个交易日／乖离率 · 60个交易日 · %</span><span>行情截至 {market_latest} · 融资融券截至 {balance_latest}</span></p></header>{charts}<footer class="footer-note"><span>余额：东方财富 Choice · 行情：腾讯／中证指数／米筐 · 最近核查 {checked}（北京）<br>变化率＝当日余额 ÷ 20个交易日前余额 − 1</span><span>悬停或轻触查看 · 左右键逐日查看 · 拖动右侧纵轴缩放</span></footer></main><script type="application/json" id="series-data">{json.dumps(data,separators=(',',':'),allow_nan=False)}</script><script type="application/json" id="bias-data">{json.dumps(bias,separators=(",",":"),ensure_ascii=False,allow_nan=False)}</script><script type="application/json" id="cap-data">{json.dumps(cap,separators=(",",":"),allow_nan=False)}</script><script type="application/json" id="micro-levels">{json.dumps(micro_levels,separators=(",",":"),allow_nan=False)}</script><script>{JS}</script><script type="application/json" id="etf-specs">{json.dumps(etfs,ensure_ascii=False)}</script><script>{etf_js}</script><script type="application/json" id="trend-data">{json.dumps(trends,separators=(",",":"),ensure_ascii=False,allow_nan=False)}</script><script>{trend_js}</script></body></html>'''
     Path(output).write_text(html)
     print(output,len(html.encode()),len(data))
 if __name__=='__main__':build()
