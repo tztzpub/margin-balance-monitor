@@ -233,6 +233,23 @@ def build(source=OUT/'financing_accounts_daily.csv',output=HTML):
         ('trend','趋势轨道',trend_section,{'trend-data':trends},trend_css,JS+'\n'+trend_js),
         ('margin','融资融券',margin,{'series-data':data},'',JS),
     ]
+    # The directory consumes a small close-of-day extract from the same panel inputs.
+    highlights={}
+    def history(key, rows, column):
+        highlights[key]=[[r[0],round(r[column],4)] for r in rows[-60:]]
+    history('bias',next(s for s in bias if s['id']=='csi1000')['rows'],1)
+    history('microcap',cap,1)
+    history('margin',data,4)
+    highlights['trend']=[[r[0],round(r[1],2),round(r[2],2)] for r in next(s for s in trends if s['id']=='csi1000')['rows'][-60:]]
+    closing_prices=pd.read_csv(PRICE_FILE)
+    quotes=[]
+    for spec in etfs[:3]:
+        recent=closing_prices.loc[closing_prices.id==spec['id']].sort_values('date').tail(2)
+        if len(recent)==2:
+            earlier,latest=recent.iloc[0],recent.iloc[1]
+            quotes.append([spec['name'],spec['code'],latest.date,float(latest.close),round((latest.close/earlier.close-1)*100,2)])
+    highlights['etf']=quotes
+    Path(output).with_name('preview.json').write_text(json.dumps(highlights,ensure_ascii=False,separators=(',',':'),allow_nan=False))
     theme=(ROOT/'assets/tztzpub.css').read_text()
     mast=(ROOT/'assets/masthead.html').read_text()
     for slug,title,body,payload,css,script in pages:
@@ -242,7 +259,7 @@ def build(source=OUT/'financing_accounts_daily.csv',output=HTML):
         blobs=''.join(f'<script type="application/json" id="{k}">{json.dumps(v,ensure_ascii=False,separators=(",",":"),allow_nan=False)}</script>' for k,v in payload.items())
         subtitle='融资融券截至 '+balance_latest if slug=='margin' else '最近核查 '+checked+'（北京）'
         if slug=='etf':subtitle='交易时段更新 · 以各品种行情时间为准'
-        html=f'''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} · TZTZPUB</title><style>{shared}{CSS}{css}{theme}</style>{mast}<main><header><h1>{title}</h1><p>{subtitle}</p></header>{toolbar if slug!='etf' else ''}{body}</main>{blobs}<script>{script}</script></html>'''
+        html=f'''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} · TZTZPUB</title><style>{shared}{CSS}{css}{theme}</style>{mast.replace(f'data-page="{slug}"',f'data-page="{slug}" aria-current="page"')}<main><header><h1>{title}</h1><p>{subtitle}</p></header>{toolbar if slug!='etf' else ''}{body}</main>{blobs}<script>{script}</script></html>'''
         Path(output).with_name(slug+'.html').write_text(html)
     aliases={'etf-monitor':'etf','market-section':'bias','bias':'bias','micro400-cap':'microcap','micro-returns':'microcap','trend-section':'trend','margin-section':'margin','financing':'margin','lending':'margin'}
     Path(output).write_text('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>看板首页</title><script>const dest='+json.dumps(aliases)+'[location.hash.slice(1)];location.replace(dest?dest+".html":"https://tztzpub.github.io/");</script><a href="https://tztzpub.github.io/">看板首页</a></html>')

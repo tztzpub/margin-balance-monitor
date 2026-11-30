@@ -55,7 +55,7 @@ jobs:
       - name: Stage public page
         run: |
           mkdir -p _site
-          cp index.html etf.html bias.html microcap.html trend.html margin.html _site/
+          cp preview.json index.html etf.html bias.html microcap.html trend.html margin.html _site/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site
