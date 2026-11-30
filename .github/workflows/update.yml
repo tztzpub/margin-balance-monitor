@@ -36,6 +36,7 @@ jobs:
       - name: Validate updater and calculations
         run: python -m pytest tests/test_data.py tests/test_trend.py -q
       - name: Refresh public balances
+        if: github.event_name != 'push'
         env:
           MICROCAP_JSON: ${{ inputs.microcap }}
         run: python refresh.py
@@ -54,7 +55,7 @@ jobs:
       - name: Stage public page
         run: |
           mkdir -p _site
-          cp index.html _site/index.html
+          cp index.html etf.html bias.html microcap.html trend.html margin.html _site/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: _site

@@ -46,11 +46,11 @@ function rebaseMicro(rows){
 }
 const biasLevels=[10,15,20,25];
 const signedBiasLevels=[...biasLevels.map(n=>-n),...biasLevels];
-const TIMELINE=[...new Set([...DATA.map(r=>r[0]),...CAP.map(r=>r[0]),...BIAS.flatMap(s=>s.rows.map(r=>r[0]))])].filter(d=>d>=DATA[0][0]).sort().map(d=>[d]);
+const TIMELINE=[...new Set([...DATA.map(r=>r[0]),...CAP.map(r=>r[0]),...JSON.parse(document.getElementById('trend-data')?.textContent||'[]').flatMap(s=>s.rows.map(r=>r[0])),...BIAS.flatMap(s=>s.rows.map(r=>r[0]))])].sort().map(d=>[d]);
 const first=TIMELINE[0][0],last=TIMELINE.at(-1)[0],stamp=d=>Date.parse(d+'T00:00:00Z'),iso=t=>new Date(t).toISOString().slice(0,10);
 const from=document.getElementById('from'),to=document.getElementById('to'),error=document.getElementById('date-error');
 let state={from:Math.max(stamp(first),stamp(last.slice(0,4)+'-01-01')),to:stamp(last),selected:last,inspect:false},views=[],drag=null,frame=null;
-const panels=[{key:1,id:'financing',color:'#367b9f',range:null},{key:2,id:'lending',color:'#287b70',range:null},{id:'bias',multi:true,range:null},{id:'micro400-cap',cap:true,key:1,color:'#28658a',range:null},{id:'micro-returns',multi:true,returns:true,range:null}];
+const panels=[{key:1,id:'financing',color:'#367b9f',range:null},{key:2,id:'lending',color:'#287b70',range:null},{id:'bias',multi:true,range:null},{id:'micro400-cap',cap:true,key:1,color:'#28658a',range:null},{id:'micro-returns',multi:true,returns:true,range:null}].filter(p=>document.getElementById(p.id));
 function el(tag,attrs={},text){const n=document.createElementNS(NS,tag);for(const [k,v]of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;return n}
 function pct(v){return (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(2)+'%'}
 function balance(v){return v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' 亿元'}
@@ -173,8 +173,8 @@ for(const event of ['pointerup','pointercancel'])window.addEventListener(event,e
 document.querySelectorAll('[data-return]').forEach(input=>input.addEventListener('change',()=>{panels.find(p=>p.returns).range=null;render()}));
 document.querySelectorAll('[data-bias]').forEach(input=>input.addEventListener('change',()=>{panels.find(p=>p.multi).range=null;render()}));
 let resize;new ResizeObserver(()=>{clearTimeout(resize);resize=setTimeout(render,60)}).observe(document.querySelector('main'));
-if(location.hash==='#micro400-cap')apply(stamp('2015-01-01'),state.to,'2015');else apply(state.from,state.to,'ytd');
-document.querySelector('a[href="#micro400-cap"]').addEventListener('click',()=>apply(stamp('2015-01-01'),stamp(last),'2015'));
+if(document.getElementById('micro400-cap'))apply(stamp('2015-01-01'),state.to,'2015');else apply(state.from,state.to,'ytd');
+
 '''
 
 def build(source=OUT/'financing_accounts_daily.csv',output=HTML):
@@ -225,8 +225,23 @@ def build(source=OUT/'financing_accounts_daily.csv',output=HTML):
     labels=[('微盘400平均总市值涨跌幅','#28658a'),('微盘股指数涨跌幅','#a85b28'),('指数相对平均市值超额','#287b70')]
     return_legend=''.join(f'<label style="--series:{color}"><input type="checkbox" checked data-return="{j}" aria-label="显示{name}"><span class="swatch"></span><span>{name}</span><b data-return-value="{j}"></b></label>' for j,(name,color) in enumerate(labels))
     returns_chart=f'''<section class="panel" id="micro-returns"><div class="panel-head"><h2>微盘股指数与平均市值 · 区间涨跌幅</h2><time class="bias-date"></time></div><p class="bias-note">区间首个共同交易日归零。超额按指数累计增长倍数除以平均市值累计增长倍数，再减一。2015-12-31 前指数采用自建微盘400，此后采用米筐 866006.RI。</p><div class="bias-legend">{return_legend}</div><div class="plot" tabindex="0" role="group" aria-label="微盘区间收益，左右键逐日查看"></div><div class="panel-bottom"><span class="period"></span><button type="button" class="reset">自动纵轴 ↺</button></div></section>'''
-    charts=f'<nav class="section-nav" aria-label="图表分区"><a href="#etf-monitor">ETF实时监控</a><a href="#market-section">市场乖离率</a><a href="#micro400-cap">微盘400市值</a><a href="#trend-section">趋势轨道</a><a href="#margin-section">融资融券</a></nav>{etf_panel}{toolbar}<section class="chart-group" id="market-section">{bias_chart}{cap_chart}{returns_chart}</section>{trend_section}<section class="chart-group" id="margin-section" aria-labelledby="margin-heading"><h2 class="group-heading" id="margin-heading">融资融券</h2>{exchange_note}{charts}</section>'
-    html=f'''<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>融资融券与市场乖离率</title><style>{shared}\n{CSS}\n{etf_css}\n{trend_css}</style></head><body><main><header><h1>融资融券与市场乖离率</h1><p><span>余额变化率 · 20个交易日／乖离率 · 60个交易日 · %</span><span>行情截至 {market_latest} · 融资融券截至 {balance_latest}</span></p></header>{charts}<footer class="footer-note"><span>余额：东方财富 Choice · 行情：腾讯／中证指数／米筐 · 最近核查 {checked}（北京）<br>变化率＝当日余额 ÷ 20个交易日前余额 − 1</span><span>悬停或轻触查看 · 左右键逐日查看 · 拖动右侧纵轴缩放</span></footer></main><script type="application/json" id="series-data">{json.dumps(data,separators=(',',':'),allow_nan=False)}</script><script type="application/json" id="bias-data">{json.dumps(bias,separators=(",",":"),ensure_ascii=False,allow_nan=False)}</script><script type="application/json" id="cap-data">{json.dumps(cap,separators=(",",":"),allow_nan=False)}</script><script type="application/json" id="micro-levels">{json.dumps(micro_levels,separators=(",",":"),allow_nan=False)}</script><script>{JS}</script><script type="application/json" id="etf-specs">{json.dumps(etfs,ensure_ascii=False)}</script><script>{etf_js}</script><script type="application/json" id="trend-data">{json.dumps(trends,separators=(",",":"),ensure_ascii=False,allow_nan=False)}</script><script>{trend_js}</script></body></html>'''
-    Path(output).write_text(html)
-    print(output,len(html.encode()),len(data))
+    margin=f'<section id="margin-section">{exchange_note}{charts}</section>'
+    pages=[
+        ('etf','ETF实时监控',etf_panel,{'etf-specs':etfs},etf_css,etf_js),
+        ('bias','市场乖离率',bias_chart,{'bias-data':bias},'',JS),
+        ('microcap','微盘400市值',cap_chart+returns_chart,{'cap-data':cap,'micro-levels':micro_levels},'',JS),
+        ('trend','趋势轨道',trend_section,{'trend-data':trends},trend_css,JS+'\n'+trend_js),
+        ('margin','融资融券',margin,{'series-data':data},'',JS),
+    ]
+    for slug,title,body,payload,css,script in pages:
+        if slug!='etf':
+            for key in ('series-data','bias-data','cap-data','micro-levels'):
+                payload.setdefault(key,[])
+        blobs=''.join(f'<script type="application/json" id="{k}">{json.dumps(v,ensure_ascii=False,separators=(",",":"),allow_nan=False)}</script>' for k,v in payload.items())
+        subtitle='融资融券截至 '+balance_latest if slug=='margin' else '最近核查 '+checked+'（北京）'
+        if slug=='etf':subtitle='交易时段更新 · 以各品种行情时间为准'
+        html=f'''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} · TZTZPUB</title><style>{shared}{CSS}{css}.home-link{{font-size:13px;color:#536b79;text-decoration:none}}.home-link:hover{{text-decoration:underline}}</style><main><header><a class="home-link" href="https://tztzpub.github.io/">← 看板首页</a><h1>{title}</h1><p>{subtitle}</p></header>{toolbar if slug!='etf' else ''}{body}</main>{blobs}<script>{script}</script></html>'''
+        Path(output).with_name(slug+'.html').write_text(html)
+    aliases={'etf-monitor':'etf','market-section':'bias','bias':'bias','micro400-cap':'microcap','micro-returns':'microcap','trend-section':'trend','margin-section':'margin','financing':'margin','lending':'margin'}
+    Path(output).write_text('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>看板首页</title><script>const dest='+json.dumps(aliases)+'[location.hash.slice(1)];location.replace(dest?dest+".html":"https://tztzpub.github.io/");</script><a href="https://tztzpub.github.io/">看板首页</a></html>')
 if __name__=='__main__':build()
