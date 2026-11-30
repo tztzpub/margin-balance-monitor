@@ -83,7 +83,15 @@ function show(date,inspect=true){
    if(r){const x=v.x(stamp(r[0]));v.line.setAttribute('x1',x);v.line.setAttribute('x2',x);v.dot.setAttribute('cx',x);v.dot.setAttribute('cy',v.y(r[1]))}
    continue
   }
-  let i=v.rows.findLastIndex(r=>r[0]<=date);if(i<0){v.host.querySelector('svg').setAttribute('aria-label','此日期暂无数据');continue}
+  let i=v.rows.findLastIndex(r=>r[0]<=date);if(i<0){
+   v.svg.setAttribute('aria-label','此日期暂无数据');
+   const section=document.getElementById(v.panel.id);
+   section.querySelectorAll('time').forEach(n=>n.textContent='');
+   section.querySelectorAll('.reading strong,.balance-item b').forEach(n=>n.textContent='—');
+   for(const node of [v.dot,v.line,v.lookback,v.anchorTag])node.style.display='none';
+   continue
+  }
+  v.line.style.display='';
   if(v.panel.multi){showBias(v,date,inspect);continue}
   const r=v.rows[i],x=v.x(stamp(r[0])),y=v.y(r[v.panel.key]),anchorX=v.x(stamp(r[3])),inside=anchorX>=v.L;
   v.line.setAttribute('x1',x);v.line.setAttribute('x2',x);v.dot.setAttribute('cx',x);v.dot.setAttribute('cy',y);v.dot.style.display=y>=v.T&&y<=v.H-v.B?'':'none';
@@ -169,7 +177,7 @@ function render(){const rows=TIMELINE.filter(r=>stamp(r[0])>=state.from&&stamp(r
 function apply(a,b,preset=''){const rows=TIMELINE.filter(r=>stamp(r[0])>=a&&stamp(r[0])<=b);if(!Number.isFinite(a)||!Number.isFinite(b)||a>b||rows.length<2){error.textContent='请选择至少包含两个交易日的有效区间。';return false}error.textContent='';state.from=Math.max(stamp(first),a);state.to=Math.min(stamp(last),b);state.selected=rows.at(-1)[0];state.inspect=false;from.value=iso(state.from);to.value=iso(state.to);panels.forEach(p=>p.range=null);document.querySelectorAll('[data-range]').forEach(n=>n.setAttribute('aria-pressed',String(n.dataset.range===preset)));render();return true}
 for(const input of [from,to]){input.min=first;input.max=last;input.addEventListener('change',()=>apply(stamp(from.value),stamp(to.value)))}
 document.querySelectorAll('[data-range]').forEach(button=>button.addEventListener('click',()=>{const key=button.dataset.range;let d=new Date(stamp(last));if(key==='all')d=new Date(stamp(first));else if(['2015','2017'].includes(key))d=new Date(key+'-01-01T00:00:00Z');else if(key==='ytd')d=new Date(Date.UTC(d.getUTCFullYear(),0,1));else if(key.endsWith('m'))d.setUTCMonth(d.getUTCMonth()-parseInt(key));else d.setUTCFullYear(d.getUTCFullYear()-parseInt(key));apply(+d,stamp(last),key)}));
-for(const p of panels){document.querySelector(`#${p.id} .reset`).addEventListener('click',()=>{p.range=null;render()});document.querySelector(`#${p.id} .plot`).addEventListener('keydown',e=>{const rows=(p.returns?microLevels:TIMELINE).filter(r=>stamp(r[0])>=state.from&&stamp(r[0])<=state.to);let i=rows.findIndex(r=>r[0]===state.selected);if(e.key==='ArrowLeft')i--;else if(e.key==='ArrowRight')i++;else if(e.key==='Home')i=0;else if(e.key==='End')i=rows.length-1;else return;e.preventDefault();show(rows[Math.max(0,Math.min(rows.length-1,i))][0])})}
+for(const p of panels){document.querySelector(`#${p.id} .reset`).addEventListener('click',()=>{p.range=null;render()});document.querySelector(`#${p.id} .plot`).addEventListener('keydown',e=>{const rows=views.find(v=>v.panel===p)?.rows;if(!rows?.length)return;let i=rows.findIndex(r=>r[0]===state.selected);if(e.key==='ArrowLeft')i--;else if(e.key==='ArrowRight')i++;else if(e.key==='Home')i=0;else if(e.key==='End')i=rows.length-1;else return;e.preventDefault();show(rows[Math.max(0,Math.min(rows.length-1,i))][0])})}
 window.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;e.preventDefault();const d=drag,delta=e.clientY-d.startY,mid=(d.lo+d.hi)/2;if(d.pan){const shift=delta/d.height*(d.hi-d.lo);d.panel.range=[d.lo+shift,d.hi+shift]}else{const span=Math.max(.1,Math.min(5000,(d.hi-d.lo)*Math.exp(delta*.008)));d.panel.range=[mid-span/2,mid+span/2]}if(!frame)frame=requestAnimationFrame(()=>{frame=null;render()})},{passive:false});
 for(const event of ['pointerup','pointercancel'])window.addEventListener(event,e=>{if(drag?.id===e.pointerId){const host=document.querySelector(`#${drag.panel.id} .plot`);if(host.hasPointerCapture(e.pointerId))host.releasePointerCapture(e.pointerId);drag=null}});
 document.querySelectorAll('[data-return]').forEach(input=>input.addEventListener('change',()=>{panels.find(p=>p.returns).range=null;render()}));
