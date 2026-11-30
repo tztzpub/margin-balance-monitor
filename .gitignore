@@ -3,3 +3,10 @@ __pycache__/
 .venv/
 _site/
 *.tmp
+
+# Standalone pages rendered by build.py
+/margin.html
+/trend.html
+/bias.html
+/etf.html
+/microcap.html

@@ -2,7 +2,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 def test_panel_interactions(tmp_path):
-    p=Path(__file__).resolve().parents[1]/'index.html'
+    p=Path(__file__).resolve().parents[1]/'margin.html'
     with sync_playwright() as w:
      browser=w.chromium.launch(headless=True)
      page=browser.new_page(viewport={'width':1440,'height':1100},device_scale_factor=1)
@@ -10,7 +10,7 @@ def test_panel_interactions(tmp_path):
      page.screenshot(path=str(tmp_path/'margin-panel-desktop.png'),full_page=True)
      print('initial',page.locator('.reading').all_text_contents(),page.locator('.period').all_text_contents())
      for label in ['1m','3m','6m','ytd','1y','3y','5y','all','2017']:
-      page.locator(f'[data-range="{label}"]').click();assert page.locator('.series').count()==3
+      page.locator(f'[data-range="{label}"]').click();assert page.locator('.series').count()==2
       assert page.locator(f'[data-range="{label}"]').get_attribute('aria-pressed')=='true'
      page.locator('[data-range="ytd"]').click();page.screenshot(path=str(tmp_path/'margin-panel-ytd.png'),full_page=True)
      assert page.locator('#from').input_value()=='2026-01-01'
@@ -45,7 +45,7 @@ def test_lookback_anchor_uses_full_trading_history(tmp_path):
     with sync_playwright() as w:
         browser=w.chromium.launch(headless=True)
         page=browser.new_page(viewport={'width':1440,'height':1250})
-        page.goto((root/'index.html').as_uri());page.wait_for_timeout(120)
+        page.goto((root/'margin.html').as_uri());page.wait_for_timeout(120)
         assert not page.locator('#financing .lookback').is_visible()
         page.locator('#financing .plot').scroll_into_view_if_needed()
         box=page.locator('#financing .plot').bounding_box()
@@ -78,7 +78,7 @@ def test_lookback_anchor_uses_full_trading_history(tmp_path):
         page.locator('#financing .plot').focus();page.keyboard.press('Home')
         assert page.locator('#financing .lookback').get_attribute('data-anchor-date')==dates[0]
         phone=browser.new_page(viewport={'width':320,'height':850},is_mobile=True,has_touch=True)
-        phone.goto((root/'index.html').as_uri());phone.wait_for_timeout(120)
+        phone.goto((root/'margin.html').as_uri());phone.wait_for_timeout(120)
         phone.locator('#lending .plot').scroll_into_view_if_needed()
         box=phone.locator('#lending .plot').bounding_box();phone.touchscreen.tap(box['x']+box['width']*.6,box['y']+100)
         assert phone.locator('#financing .lookback-label').is_visible()
@@ -98,14 +98,14 @@ def test_bias_chart_shared_range_and_selection(tmp_path):
         browser=w.chromium.launch(headless=True)
         page=browser.new_page(viewport={'width':1440,'height':2000})
         errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto((root/'index.html').as_uri());page.wait_for_timeout(200)
+        page.goto((root/'bias.html').as_uri());page.wait_for_timeout(200)
         page.locator('#to').fill('2026-10-30');page.locator('#to').dispatch_event('change')
         assert page.locator('.bias-series').count()==4
         assert page.locator('[data-bias]:checked').evaluate_all('(xs)=>xs.map(x=>x.getAttribute("aria-label"))')==['显示科创50ETF华夏','显示中证1000','显示中证2000','显示微盘股指数']
         assert page.locator('[data-bias-value="1"]').inner_text()=='−25.23%'
         assert page.locator('[data-bias-value="6"]').inner_text()=='−14.15%'
         page.locator('#bias .plot').focus();page.keyboard.press('ArrowLeft')
-        assert page.locator('#bias .bias-date').inner_text()==page.locator('#financing .reading time').inner_text()
+        assert page.locator('#bias .bias-date').inner_text()=='2026-10-29'
         assert '2026-10-29' in page.locator('.bias-detail').inner_text()
         assert '收盘价' in page.locator('.bias-detail').inner_text()
         page.screenshot(path=str(tmp_path/'bias-desktop.png'),full_page=True)
@@ -116,7 +116,7 @@ def test_bias_chart_shared_range_and_selection(tmp_path):
         assert page.locator('[data-bias-value="1"]').inner_text()=='—'
         page.screenshot(path=str(tmp_path/'bias-history.png'),full_page=True)
         phone=browser.new_page(viewport={'width':320,'height':850},is_mobile=True,has_touch=True)
-        phone.on('pageerror',lambda e:errors.append(str(e)));phone.goto((root/'index.html').as_uri());phone.wait_for_timeout(200)
+        phone.on('pageerror',lambda e:errors.append(str(e)));phone.goto((root/'bias.html').as_uri());phone.wait_for_timeout(200)
         phone.locator('#bias .plot').scroll_into_view_if_needed();bb=phone.locator('#bias .plot').bounding_box()
         phone.touchscreen.tap(bb['x']+bb['width']*.65,bb['y']+100)
         assert phone.locator('.bias-detail').inner_text()
@@ -134,8 +134,8 @@ def test_etf_board_is_separate_from_original_chart(tmp_path):
         for width in [1440,360,320]:
             page=browser.new_page(viewport={'width':width,'height':1000},is_mobile=width<600,has_touch=width<600)
             page.route('https://*.gtimg.cn/**',lambda r:r.abort())
-            page.goto((root/'index.html').as_uri())
-            assert page.locator('[data-bias]').count()==8
+            page.goto((root/'etf.html').as_uri())
+            assert page.locator('[data-bias]').count()==0
             assert page.locator('#etf-monitor tbody tr').count()==12
             assert len(json.loads(page.locator('#etf-specs').text_content()))==12
             assert page.locator('#etf-monitor [data-code="159919"]').count()==1
@@ -158,7 +158,7 @@ def test_microcap_selection_hover_keyboard_and_mobile(tmp_path):
             page=browser.new_page(viewport={'width':width,'height':1000},is_mobile=width<600,has_touch=width<600)
             page.route('https://*.gtimg.cn/**',lambda r:r.abort())
             errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
-            page.goto((root/'index.html').as_uri())
+            page.goto((root/'bias.html').as_uri())
             spec=next(x for x in json.loads(page.locator('#bias-data').text_content()) if x['id']=='microcap')
             checkbox=page.get_by_role('checkbox',name='显示微盘股指数',exact=True)
             assert checkbox.is_checked()
@@ -183,7 +183,7 @@ def test_microcap_selection_hover_keyboard_and_mobile(tmp_path):
 
 
 def test_trend_channels_share_range_and_support_keyboard():
-    p=Path(__file__).resolve().parents[1]/'index.html'
+    p=Path(__file__).resolve().parents[1]/'trend.html'
     with sync_playwright() as w:
         browser=w.chromium.launch(headless=True)
         page=browser.new_page(viewport={'width':1440,'height':1000})
@@ -206,7 +206,7 @@ def test_micro_returns_rebase_and_toggle():
         browser=w.chromium.launch()
         for width in (1440,360,320):
             page=browser.new_page(viewport={'width':width,'height':850},has_touch=True)
-            page.goto((root/'index.html').as_uri(),wait_until='domcontentloaded')
+            page.goto((root/'microcap.html').as_uri(),wait_until='domcontentloaded')
             chart=page.locator('#micro-returns')
             for preset in ('ytd','1m','all'):
                 page.locator(f'[data-range="{preset}"]').click()
