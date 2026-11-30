@@ -14,14 +14,14 @@
     },
     "002": {
       "name": "\u5317\u4ea4\u6240",
-      "date": "2026-11-26",
-      "financing_balance_yi": 69.86638285,
-      "securities_lending_balance_yi": 0.00294765
+      "date": "2026-11-27",
+      "financing_balance_yi": 71.39911244,
+      "securities_lending_balance_yi": 0.00262969
     }
   },
-  "checked_at_utc": "2026-11-29T18:51:28.183021+00:00",
-  "source_last_date": "2026-11-26",
-  "record_count": 3437,
+  "checked_at_utc": "2026-11-30T00:36:19.298529+00:00",
+  "source_last_date": "2026-11-27",
+  "record_count": 3438,
   "market_last_date": "2026-11-27",
   "market_dates": {
     "all": "2026-11-27",
