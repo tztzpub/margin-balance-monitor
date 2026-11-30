@@ -15,13 +15,25 @@ def export_recent_caps(end):
     ids = sorted(set(members['symbol']))
     code = f"""import rqdatac as rq
 rq.init()
-rq.get_factor({ids!r}, ['market_cap_3'], start_date='{start}', end_date='{end}').reset_index().to_csv('__OUTPUT__',index=False)
+ids={ids!r}
+bars=rq.get_price(ids,start_date='{start}',end_date='{end}',frequency='1d',fields=['close'],adjust_type='none',expect_df=True)
+shares=rq.get_shares(ids,start_date='{start}',end_date='{end}',fields=['total'],expect_df=True)
+derived=(bars['close']*shares['total']).rename('market_cap_3')
+official=rq.get_factor(ids,['market_cap_3'],start_date='{start}',end_date='{end}')
+cap=derived if official is None else official['market_cap_3'].combine_first(derived)
+cap.rename('market_cap_3').reset_index().to_csv('__OUTPUT__',index=False)
 print('MARGIN_CAP_OK')
 """
     caps = query_csv(code,'MARGIN_CAP_OK','margin_micro400_cap.csv',timeout=60).select(
         pl.col('date').cast(pl.String).str.slice(0,10),pl.col('order_book_id').alias('symbol'),'market_cap_3')
-    # A still unpublished session has no marks. A partially returned session is an error.
-    daily = members.filter(pl.col('date')<=caps['date'].max()).join(caps,on=keys,how='left',validate='1:1')
+    # RQ can emit an entire dated row set with null marks before publication.
+    # Keep a trailing incomplete session pending while publishing completed closes.
+    daily = members.join(caps,on=keys,how='left',validate='1:1')
+    complete = daily.group_by('date').agg(pl.col('market_cap_3').is_not_null().all().alias('ready'))
+    last = complete.filter(pl.col('ready'))['date'].max()
+    if last is None:
+        return []
+    daily = daily.filter(pl.col('date') <= last)
     if daily.is_empty() or not daily['market_cap_3'].is_finite().fill_null(False).all() or daily['market_cap_3'].min()<=0:
         raise ValueError('Incomplete micro400 closing capitalization')
     return daily.group_by('date').agg(pl.len(),pl.col('market_cap_3').mean()/1e8).sort('date').rows()

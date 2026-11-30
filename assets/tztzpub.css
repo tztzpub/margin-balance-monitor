@@ -17,3 +17,5 @@ time,.period,.ticker,.reading strong,.trend-stats b,.metric,.balance-item b,.bia
 
 .brand,.board h2,.desk-nav a[aria-current],.panel-head .reading strong{color:var(--ink)}
 .ranges button[aria-pressed=true]{background:#202426;color:white}
+
+#financing-balance .daily-change{font:600 15px var(--mono);text-align:right;margin:4px 0 7px}#financing-balance [data-direction=up]{color:#a32739}#financing-balance [data-direction=down]{color:#16684e}

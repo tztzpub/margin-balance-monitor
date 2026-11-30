@@ -80,10 +80,11 @@ function show(date,inspect=true){
    section.querySelector('.reading time').textContent=r?.[0]??'';
    section.querySelector('.reading strong').textContent=r?balance(r[1]):'—';
    if(v.panel.level){
-    section.querySelector('.reading time').textContent=r?'截至 '+r[0]:'';
+    section.querySelector('.reading time').textContent=r?'截至 '+r[0].slice(5)+' 收盘':'';
     const prev=r&&precedingBalance.get(r[0]);
     const change=prev?r[1]-prev[1]:null;
-    section.querySelector('.daily-change').textContent=prev?'较前一交易日（'+prev[0]+'） '+(change>0?'+':'')+balance(change)+'（'+pct(100*change/prev[1])+'）':'前一交易日余额暂无数据';
+    section.querySelector('.daily-change').dataset.direction=change>0?'up':change<0?'down':'flat';
+    section.querySelector('.daily-change').textContent=prev?(change>0?'+':'')+balance(change)+'　'+pct(100*change/prev[1]):'前一交易日余额暂无数据';
    }
    v.svg.setAttribute('aria-label',r?(v.panel.level?`${r[0]}，融资余额${balance(r[1])}`:`${r[0]}，${r[2]}只股票，平均总市值${balance(r[1])}`):'此日期暂无数据');
    v.dot.style.display=v.line.style.display=r?'':'none';
